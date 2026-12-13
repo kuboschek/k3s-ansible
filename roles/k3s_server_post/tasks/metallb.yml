@@ -97,18 +97,21 @@
 
 - name: Set metallb webhook service name
   ansible.builtin.set_fact:
-    # Inspected the v0.16.0 manifest: the newer webhook Service name is used
-    # by every supported MetalLB release, so the old pre-0.14.4 branch is gone.
-    metallb_webhook_service_name: metallb-webhook-service
+    metallb_webhook_service_name: >-
+      {{ 'webhook-service'
+         if (metal_lb_controller_tag_version | regex_replace('^v', '')) is version('0.14.4', '<')
+         else 'metallb-webhook-service' }}
 
 - name: Test metallb-system webhook-service endpoint
   ansible.builtin.command: >-
-    {{ k3s_kubectl_binary | default('k3s kubectl') }} -n metallb-system get endpoints {{ metallb_webhook_service_name }}
+    {{ k3s_kubectl_binary | default('k3s kubectl') }} -n metallb-system get endpointslices
+    -l kubernetes.io/service-name={{ metallb_webhook_service_name }}
+    -o jsonpath='{.items[*].endpoints[*].conditions.ready}'
   changed_when: false
   # The kube API can briefly return ServiceUnavailable while MetalLB converges,
   # which would otherwise abort the whole converge play on a transient error.
   register: metallb_webhook_result
-  until: metallb_webhook_result.rc == 0
+  until: metallb_webhook_result.rc == 0 and 'true' in metallb_webhook_result.stdout.split()
   retries: "{{ download_retries }}"
   delay: "{{ download_delay }}"
   with_items: "{{ groups[group_name_master | default('master')] }}"

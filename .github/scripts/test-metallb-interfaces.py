@@ -16,6 +16,7 @@ from __future__ import print_function
 import os
 import subprocess
 
+import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 
@@ -36,7 +37,9 @@ def render(env, extra_vars):
     }
     base_vars.update(extra_vars)
     template = env.get_template("metallb.crs.j2")
-    return template.render(**base_vars)
+    output = template.render(**base_vars)
+    list(yaml.safe_load_all(output))
+    return output
 
 
 def main():
@@ -45,6 +48,7 @@ def main():
         root, "roles", "k3s_server_post", "templates"
     )
     env = Environment(
+        trim_blocks=True,  # Match ansible.builtin.template.
         loader=FileSystemLoader(template_dir), undefined=StrictUndefined
     )
 

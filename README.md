@@ -155,6 +155,9 @@ K3s, Calico, and Cilium each require staged upgrades for long-lived clusters.
 - **MetalLB**: this project installs application tag `v0.16.0`. A newer
   chart-only tag such as `metallb-chart-0.16.1` is not an application or image
   release and must not be used as the controller or speaker image tag.
+  The webhook readiness check uses EndpointSlices and selects the Service name
+  from the controller tag. MetalLB renamed `webhook-service` to
+  `metallb-webhook-service` in v0.14.4.
 
 ## ⚙️ Kube Config
 

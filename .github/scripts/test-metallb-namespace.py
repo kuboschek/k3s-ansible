@@ -20,9 +20,11 @@ kube API error while MetalLB converges.
 from __future__ import print_function
 
 import os
+import re
 import subprocess
 
 import yaml
+from jinja2 import Environment
 
 
 def repo_root():
@@ -81,6 +83,28 @@ def check_retry_wiring(task, name):
         fail("{0} is missing delay".format(name))
 
 
+def check_webhook(tasks, webhook_task):
+    env = Environment()
+    env.filters["regex_replace"] = lambda value, pattern, replacement: re.sub(pattern, replacement, value)
+    env.tests["version"] = lambda value, boundary, op: (
+        op == "<" and tuple(map(int, value.split("."))) < tuple(map(int, boundary.split(".")))
+    )
+    fact = find_task(tasks, "Set metallb webhook service name")["ansible.builtin.set_fact"]
+    template = env.from_string(fact["metallb_webhook_service_name"])
+    command = env.from_string(command_text(webhook_task))
+    for tag, service in [("v0.14.3", "webhook-service"), ("v0.14.4", "metallb-webhook-service"),
+                         ("v0.16.0", "metallb-webhook-service")]:
+        name = template.render(metal_lb_controller_tag_version=tag)
+        args = command.render(metallb_webhook_service_name=name).split()
+        if "kubernetes.io/service-name=" + service not in args:
+            fail("Incorrect webhook Service selector for " + tag)
+
+    ready = env.compile_expression(webhook_task["until"])
+    for rc, stdout, expected in [(0, "", False), (0, "false", False), (0, "false true", True), (1, "true", False)]:
+        if ready(metallb_webhook_result={"rc": rc, "stdout": stdout}) != expected:
+            fail("Incorrect webhook readiness result for rc={0}, stdout={1!r}".format(rc, stdout))
+
+
 def main():
     task_file = os.path.join(
         repo_root(), "roles", "k3s_server_post", "tasks", "metallb.yml"
@@ -98,8 +122,9 @@ def main():
 
     webhook_task = find_task(tasks, "Test metallb-system webhook-service endpoint")
     check_explicit_get(webhook_task, "Test metallb-system webhook-service endpoint",
-                       "get endpoints")
+                       "get endpointslices")
     check_retry_wiring(webhook_task, "Test metallb-system webhook-service endpoint")
+    check_webhook(tasks, webhook_task)
 
     print("MetalLB namespace check regression test passed")
 
