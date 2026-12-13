@@ -36,7 +36,8 @@ spec:
         - name: vip_interface
           value: {{ kube_vip_iface }}
 {% endif %}
-        - name: vip_subnet
+{# v0.7.2 appends vip_subnet verbatim, but accepts a bare prefix in vip_cidr. #}
+        - name: {{ 'vip_cidr' if kube_vip_tag_version == 'v0.7.2' else 'vip_subnet' }}
           value: "{{ (kube_vip_endpoint | default(apiserver_endpoint, true)) | ansible.utils.ipsubnet | ansible.utils.ipaddr('prefix') }}"
         - name: cp_enable
           value: "true"

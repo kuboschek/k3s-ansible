@@ -10,7 +10,9 @@ from __future__ import print_function
 
 import os
 import subprocess
+from ipaddress import ip_network
 
+import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 
@@ -25,14 +27,12 @@ def fail(message):
 
 
 def fake_ipsubnet(value):
-    # ansible.utils.ipsubnet -> network of the address as x.y.z.0/24
-    parts = value.split(".")
-    return ".".join(parts[:3]) + ".0/24"
+    return str(ip_network(value, strict=False))
 
 
-def fake_ipaddr(_value, expr=None):
+def fake_ipaddr(value, expr=None):
     # ansible.utils.ipaddr('prefix') -> prefix length
-    return "24"
+    return str(ip_network(value).prefixlen)
 
 
 def fake_bool(value):
@@ -92,6 +92,13 @@ def main():
     env.filters["bool"] = fake_bool
     env.filters["map"] = fake_map
     env.filters["zip"] = fake_zip
+
+    for tag, key in [("v0.7.2", "vip_cidr"), ("v1.2.3", "vip_subnet")]:
+        manifest = yaml.safe_load(render(env, {"kube_vip_tag_version": tag, "kube_vip_bgp": False}))
+        entries = manifest["spec"]["template"]["spec"]["containers"][0]["env"]
+        prefixes = [(e["name"], e["value"]) for e in entries if e["name"] in ("vip_cidr", "vip_subnet")]
+        if prefixes != [(key, "32")]:
+            fail("incorrect IPv4 prefix setting for " + tag)
 
     # Multi-peer BGP armed: must emit bgp_peers, never bgppeers.
     output = render(env, {})
