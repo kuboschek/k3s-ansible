@@ -67,6 +67,8 @@ extra_server_args: >-
   --tls-san {{ apiserver_endpoint }}
   --disable servicelb
   --disable traefik
+  --kubelet-arg=image-gc-high-threshold=70
+  --kubelet-arg=image-gc-low-threshold=60
 
 extra_agent_args: >-
   {{ extra_args }}
